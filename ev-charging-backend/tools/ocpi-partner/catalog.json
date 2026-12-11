@@ -1,0 +1,354 @@
+{
+  "locations": [
+    {
+      "country_code": "MY",
+      "party_id": "SIM",
+      "id": "DEMO-HUB",
+      "publish": true,
+      "name": "Charger A",
+      "address": "Fictional station A",
+      "city": "Petaling Jaya",
+      "country": "MYS",
+      "coordinates": {
+        "latitude": "3.1073",
+        "longitude": "101.6067"
+      },
+      "time_zone": "Asia/Kuala_Lumpur",
+      "operator": {
+        "name": "FYP Simulated Charging Network"
+      },
+      "evses": [
+        {
+          "uid": "Bay-1",
+          "status": "AVAILABLE",
+          "physical_reference": "Bay-1",
+          "connectors": [
+            {
+              "id": "1",
+              "standard": "IEC_62196_T2_COMBO",
+              "format": "CABLE",
+              "power_type": "DC",
+              "max_voltage": 500,
+              "max_amperage": 200,
+              "max_electric_power": 50000,
+              "tariff_ids": [
+                "DC-STANDARD"
+              ],
+              "last_updated": "2026-10-29T00:00:00Z"
+            }
+          ],
+          "last_updated": "2026-10-29T00:00:00Z",
+          "evse_id": "MY*SIM*EDEMOHUBBAY1"
+        },
+        {
+          "uid": "Bay-2",
+          "status": "AVAILABLE",
+          "physical_reference": "Bay-2",
+          "connectors": [
+            {
+              "id": "1",
+              "standard": "IEC_62196_T2",
+              "format": "CABLE",
+              "power_type": "AC_3_PHASE",
+              "max_voltage": 230,
+              "max_amperage": 32,
+              "max_electric_power": 22000,
+              "tariff_ids": [
+                "AC-STANDARD"
+              ],
+              "last_updated": "2026-10-29T00:00:00Z"
+            }
+          ],
+          "last_updated": "2026-10-29T00:00:00Z",
+          "evse_id": "MY*SIM*EDEMOHUBBAY2"
+        },
+        {
+          "uid": "Bay-3",
+          "status": "AVAILABLE",
+          "physical_reference": "Bay-3",
+          "connectors": [
+            {
+              "id": "1",
+              "standard": "IEC_62196_T2_COMBO",
+              "format": "CABLE",
+              "power_type": "DC",
+              "max_voltage": 500,
+              "max_amperage": 200,
+              "max_electric_power": 100000,
+              "tariff_ids": [
+                "DC-STANDARD"
+              ],
+              "last_updated": "2026-10-29T00:00:00Z"
+            }
+          ],
+          "last_updated": "2026-10-29T00:00:00Z",
+          "evse_id": "MY*SIM*EDEMOHUBBAY3"
+        }
+      ],
+      "last_updated": "2026-10-29T00:00:00Z"
+    },
+    {
+      "country_code": "MY",
+      "party_id": "SIM",
+      "id": "DEMO-PARK",
+      "publish": true,
+      "name": "Charger B",
+      "address": "Fictional station B",
+      "city": "Petaling Jaya",
+      "country": "MYS",
+      "coordinates": {
+        "latitude": "3.1173",
+        "longitude": "101.6167"
+      },
+      "time_zone": "Asia/Kuala_Lumpur",
+      "operator": {
+        "name": "FYP Simulated Charging Network"
+      },
+      "evses": [
+        {
+          "uid": "Bay-1",
+          "status": "AVAILABLE",
+          "physical_reference": "Bay-1",
+          "connectors": [
+            {
+              "id": "1",
+              "standard": "IEC_62196_T2",
+              "format": "CABLE",
+              "power_type": "AC_3_PHASE",
+              "max_voltage": 230,
+              "max_amperage": 32,
+              "max_electric_power": 22000,
+              "tariff_ids": [
+                "AC-OFFPEAK"
+              ],
+              "last_updated": "2026-10-29T00:00:00Z"
+            }
+          ],
+          "last_updated": "2026-10-29T00:00:00Z",
+          "evse_id": "MY*SIM*EDEMOPARKBAY1"
+        },
+        {
+          "uid": "Bay-2",
+          "status": "AVAILABLE",
+          "physical_reference": "Bay-2",
+          "connectors": [
+            {
+              "id": "1",
+              "standard": "IEC_62196_T2_COMBO",
+              "format": "CABLE",
+              "power_type": "DC",
+              "max_voltage": 500,
+              "max_amperage": 125,
+              "max_electric_power": 50000,
+              "tariff_ids": [
+                "DC-STANDARD"
+              ],
+              "last_updated": "2026-10-29T00:00:00Z"
+            }
+          ],
+          "last_updated": "2026-10-29T00:00:00Z",
+          "evse_id": "MY*SIM*EDEMOPARKBAY2"
+        },
+        {
+          "uid": "Bay-3",
+          "status": "AVAILABLE",
+          "physical_reference": "Bay-3",
+          "connectors": [
+            {
+              "id": "1",
+              "standard": "CHADEMO",
+              "format": "CABLE",
+              "power_type": "DC",
+              "max_voltage": 500,
+              "max_amperage": 125,
+              "max_electric_power": 50000,
+              "tariff_ids": [
+                "DC-STANDARD"
+              ],
+              "last_updated": "2026-10-29T00:00:00Z"
+            }
+          ],
+          "last_updated": "2026-10-29T00:00:00Z",
+          "evse_id": "MY*SIM*EDEMOPARKBAY3"
+        }
+      ],
+      "last_updated": "2026-10-29T00:00:00Z"
+    },
+    {
+      "country_code": "MY",
+      "party_id": "SIM",
+      "id": "DEMO-ARRIVAL",
+      "publish": true,
+      "name": "Charger C",
+      "address": "Fictional test charger at the arrival location",
+      "city": "Kuala Lumpur",
+      "country": "MYS",
+      "coordinates": {
+        "latitude": "3.146464",
+        "longitude": "101.695892"
+      },
+      "time_zone": "Asia/Kuala_Lumpur",
+      "operator": {
+        "name": "FYP Simulated Charging Network"
+      },
+      "evses": [
+        {
+          "uid": "Arrival-AC",
+          "status": "AVAILABLE",
+          "physical_reference": "Arrival-AC",
+          "connectors": [
+            {
+              "id": "1",
+              "standard": "IEC_62196_T2",
+              "format": "CABLE",
+              "power_type": "AC_3_PHASE",
+              "max_voltage": 230,
+              "max_amperage": 32,
+              "max_electric_power": 22000,
+              "tariff_ids": [
+                "AC-STANDARD"
+              ],
+              "last_updated": "2026-11-12T16:43:19.985Z"
+            }
+          ],
+          "last_updated": "2026-11-12T16:43:19.985Z",
+          "evse_id": "MY*SIM*EARRIVALAC"
+        },
+        {
+          "uid": "Arrival-CCS",
+          "status": "AVAILABLE",
+          "physical_reference": "Arrival-CCS",
+          "connectors": [
+            {
+              "id": "1",
+              "standard": "IEC_62196_T2_COMBO",
+              "format": "CABLE",
+              "power_type": "DC",
+              "max_voltage": 500,
+              "max_amperage": 125,
+              "max_electric_power": 50000,
+              "tariff_ids": [
+                "DC-STANDARD"
+              ],
+              "last_updated": "2026-11-12T16:43:19.985Z"
+            }
+          ],
+          "last_updated": "2026-11-12T16:43:19.985Z",
+          "evse_id": "MY*SIM*EARRIVALCCS"
+        },
+        {
+          "uid": "Arrival-CHAdeMO",
+          "status": "AVAILABLE",
+          "physical_reference": "Arrival-CHAdeMO",
+          "connectors": [
+            {
+              "id": "1",
+              "standard": "CHADEMO",
+              "format": "CABLE",
+              "power_type": "DC",
+              "max_voltage": 500,
+              "max_amperage": 125,
+              "max_electric_power": 50000,
+              "tariff_ids": [
+                "DC-STANDARD"
+              ],
+              "last_updated": "2026-11-12T16:43:19.985Z"
+            }
+          ],
+          "last_updated": "2026-11-12T16:43:19.985Z",
+          "evse_id": "MY*SIM*EARRIVALCHA"
+        }
+      ],
+      "last_updated": "2026-11-12T16:43:19.985Z"
+    }
+  ],
+  "tariffs": [
+    {
+      "country_code": "MY",
+      "party_id": "SIM",
+      "id": "DC-STANDARD",
+      "currency": "MYR",
+      "elements": [
+        {
+          "price_components": [
+            {
+              "type": "ENERGY",
+              "price": 0.5,
+              "step_size": 1,
+              "vat": 6
+            },
+            {
+              "type": "FLAT",
+              "price": 1,
+              "step_size": 1,
+              "vat": 6
+            }
+          ]
+        }
+      ],
+      "last_updated": "2026-10-29T00:00:00Z"
+    },
+    {
+      "country_code": "MY",
+      "party_id": "SIM",
+      "id": "AC-STANDARD",
+      "currency": "MYR",
+      "elements": [
+        {
+          "price_components": [
+            {
+              "type": "ENERGY",
+              "price": 0.4,
+              "step_size": 1,
+              "vat": 6
+            },
+            {
+              "type": "TIME",
+              "price": 2,
+              "step_size": 60,
+              "vat": 6
+            }
+          ]
+        }
+      ],
+      "last_updated": "2026-10-29T00:00:00Z"
+    },
+    {
+      "country_code": "MY",
+      "party_id": "SIM",
+      "id": "AC-OFFPEAK",
+      "currency": "MYR",
+      "elements": [
+        {
+          "price_components": [
+            {
+              "type": "ENERGY",
+              "price": 0.3,
+              "step_size": 1,
+              "vat": 6
+            }
+          ],
+          "restrictions": {
+            "start_time": "22:00",
+            "end_time": "06:00"
+          }
+        },
+        {
+          "price_components": [
+            {
+              "type": "ENERGY",
+              "price": 0.45,
+              "step_size": 1,
+              "vat": 6
+            }
+          ],
+          "restrictions": {
+            "start_time": "06:00",
+            "end_time": "22:00"
+          }
+        }
+      ],
+      "last_updated": "2026-10-29T00:00:00Z"
+    }
+  ]
+}

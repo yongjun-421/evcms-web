@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Member Chat Test</title>
+    <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .chat-container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            width: 100%;
+            max-width: 500px;
+            height: 600px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .chat-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .chat-header h1 {
+            font-size: 24px;
+            margin-bottom: 5px;
+        }
+
+        .chat-header .status {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        .status.connected {
+            color: #4ade80;
+        }
+
+        .status.disconnected {
+            color: #f87171;
+        }
+
+        .messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background: #f9fafb;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            display: flex;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message.member {
+            justify-content: flex-end;
+        }
+
+        .message.admin {
+            justify-content: flex-start;
+        }
+
+        .message-bubble {
+            max-width: 70%;
+            padding: 12px 16px;
+            border-radius: 18px;
+            word-wrap: break-word;
+        }
+
+        .message.member .message-bubble {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.admin .message-bubble {
+            background: #e5e7eb;
+            color: #1f2937;
+            border-bottom-left-radius: 4px;
+        }
+
+        .message-time {
+            font-size: 11px;
+            opacity: 0.7;
+            margin-top: 4px;
+        }
+
+        .typing-indicator {
+            display: none;
+            padding: 10px 20px;
+            font-size: 14px;
+            color: #6b7280;
+            font-style: italic;
+        }
+
+        .typing-indicator.show {
+            display: block;
+        }
+
+        .input-area {
+            padding: 20px;
+            background: white;
+            border-top: 1px solid #e5e7eb;
+        }
+
+        .input-container {
+            display: flex;
+            gap: 10px;
+        }
+
+        #messageInput {
+            flex: 1;
+            padding: 12px 16px;
+            border: 2px solid #e5e7eb;
+            border-radius: 25px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        #messageInput:focus {
+            border-color: #667eea;
+        }
+
+        #sendButton {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: transform 0.2s;
+        }
+
+        #sendButton:hover {
+            transform: scale(1.05);
+        }
+
+        #sendButton:active {
+            transform: scale(0.95);
+        }
+
+        #sendButton:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .setup-form {
+            padding: 20px;
+            background: #f9fafb;
+        }
+
+        .setup-form input {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 10px;
+            border: 2px solid #e5e7eb;
+            border-radius: 10px;
+            font-size: 14px;
+        }
+
+        .setup-form button {
+            width: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 16px;
+        }
+
+        .info-box {
+            background: #fef3c7;
+            border: 1px solid #fbbf24;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            color: #92400e;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">
+            <h1>💬 Customer Support</h1>
+            <div class="status" id="status">Disconnected</div>
+        </div>
+
+        <div class="setup-form" id="setupForm">
+            <div class="info-box">
+                <strong>Test Instructions:</strong><br>
+                1. Enter your name and member ID<br>
+                2. <strong>Leave Session ID empty</strong> (it will auto-create)<br>
+                3. Click "Start Chat" - new session will be created automatically<br>
+                4. Open admin panel in another tab - new chat should appear!<br>
+                5. Test real-time messaging!<br>
+                <br>
+                <small>Tip: The "Create New Session" button is optional - just for previewing the session ID.</small>
+            </div>
+            <input type="text" id="memberName" placeholder="Your Name" value="Test Member">
+            <input type="number" id="memberId" placeholder="Member ID (e.g., 1)" value="1">
+            <input type="number" id="sessionId" placeholder="Session ID (leave empty for new)" value="">
+            <div style="display: flex; gap: 10px; margin-top: 10px;">
+                <button onclick="createNewSession()" style="flex: 1; background: #10b981;">Create New Session</button>
+                <button onclick="startChat()" style="flex: 1;">Start Chat</button>
+            </div>
+        </div>
+
+        <div class="messages" id="messages" style="display: none;"></div>
+        <div class="typing-indicator" id="typingIndicator">Admin is typing...</div>
+        
+        <div class="input-area" id="inputArea" style="display: none;">
+            <div class="input-container">
+                <input 
+                    type="text" 
+                    id="messageInput" 
+                    placeholder="Type your message..." 
+                    onkeypress="handleKeyPress(event)"
+                    oninput="handleTyping()"
+                >
+                <button id="sendButton" onclick="sendMessage()">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let memberId;
+        let memberName;
+        let sessionId;
+        let typingTimeout;
+
+        async function createNewSession() {
+            memberName = document.getElementById('memberName').value;
+            memberId = parseInt(document.getElementById('memberId').value);
+
+            if (!memberName || !memberId) {
+                alert('Please enter your name and member ID first');
+                return;
+            }
+
+            // Show loading state
+            const button = event.target;
+            const originalText = button.textContent;
+            button.disabled = true;
+            button.textContent = 'Creating...';
+
+            try {
+                // Connect to socket first
+                if (!socket || !socket.connected) {
+                    socket = io('http://localhost:3001');
+                    
+                    await new Promise((resolve, reject) => {
+                        socket.on('connect', () => {
+                            console.log('Connected to socket server');
+                            resolve();
+                        });
+                        socket.on('connect_error', (err) => {
+                            console.error('Socket connection error:', err);
+                            reject(new Error('Cannot connect to socket server. Make sure it\'s running on port 3001.'));
+                        });
+                        setTimeout(() => reject(new Error('Connection timeout. Make sure socket server is running.')), 5000);
+                    });
+                }
+
+                // Set up response handlers BEFORE emitting
+                return new Promise((resolve) => {
+                    const timeout = setTimeout(() => {
+                        socket.off('member:session-created', handleSuccess);
+                        socket.off('member:session-error', handleError);
+                        button.disabled = false;
+                        button.textContent = originalText;
+                        alert('Request timeout. The socket server may not be responding. Try leaving Session ID empty and clicking "Start Chat" instead.');
+                        resolve();
+                    }, 10000);
+
+                    const handleSuccess = (data) => {
+                        clearTimeout(timeout);
+                        socket.off('member:session-created', handleSuccess);
+                        socket.off('member:session-error', handleError);
+                        button.disabled = false;
+                        button.textContent = originalText;
+                        
+                        if (data.session_id) {
+                            document.getElementById('sessionId').value = data.session_id;
+                            alert(`New session created! Session ID: ${data.session_id}`);
+                        } else {
+                            alert('Session created but no ID returned. You can leave Session ID empty and start chat directly.');
+                        }
+                        resolve();
+                    };
+
+                    const handleError = (error) => {
+                        clearTimeout(timeout);
+                        socket.off('member:session-created', handleSuccess);
+                        socket.off('member:session-error', handleError);
+                        button.disabled = false;
+                        button.textContent = originalText;
+                        alert('Failed to create session: ' + (error.error || error.message || 'Unknown error') + '. You can leave Session ID empty and start chat directly.');
+                        resolve();
+                    };
+
+                    socket.once('member:session-created', handleSuccess);
+                    socket.once('member:session-error', handleError);
+
+                    // Emit the request
+                    socket.emit('member:create-session', {
+                        memberId: memberId,
+                        memberName: memberName
+                    });
+                });
+
+            } catch (error) {
+                console.error('Error creating session:', error);
+                button.disabled = false;
+                button.textContent = originalText;
+                alert('Failed to create session: ' + error.message + '. Make sure:\n1. Socket server is running (npm run dev in socket-server folder)\n2. Laravel backend is running (php artisan serve)\n\nTip: You can leave Session ID empty and click "Start Chat" - it will auto-create!');
+            }
+        }
+
+        function startChat() {
+            memberName = document.getElementById('memberName').value;
+            memberId = parseInt(document.getElementById('memberId').value);
+            const sessionIdInput = document.getElementById('sessionId').value.trim();
+
+            if (!memberName || !memberId) {
+                alert('Please fill in your name and member ID');
+                return;
+            }
+
+            // If no sessionId provided, socket server will create one automatically
+            sessionId = sessionIdInput ? parseInt(sessionIdInput) : null;
+
+            // Hide setup form
+            document.getElementById('setupForm').style.display = 'none';
+            document.getElementById('messages').style.display = 'block';
+            document.getElementById('inputArea').style.display = 'block';
+
+            // Connect to socket
+            connectSocket();
+        }
+
+        function connectSocket() {
+            socket = io('http://localhost:3001');
+
+            socket.on('connect', () => {
+                console.log('Connected to socket server');
+                updateStatus('Connected', true);
+
+                // Join chat session (sessionId can be null to auto-create)
+                socket.emit('member:initiate-chat', {
+                    memberId: memberId,
+                    memberName: memberName,
+                    sessionId: sessionId || undefined  // Send undefined if null so socket server creates it
+                });
+            });
+
+            socket.on('disconnect', () => {
+                console.log('Disconnected from socket server');
+                updateStatus('Disconnected', false);
+            });
+
+            socket.on('member:chat-initiated', (data) => {
+                console.log('Chat initiated:', data);
+                if (data.success) {
+                    // Update sessionId if it was auto-created
+                    if (!sessionId && data.sessionId) {
+                        sessionId = data.sessionId;
+                        document.getElementById('sessionId').value = data.sessionId;
+                    }
+                    addSystemMessage(`Chat started! Session ID: ${data.sessionId}. An admin will respond shortly.`);
+                } else {
+                    addSystemMessage('Failed to start chat: ' + (data.error || 'Unknown error'));
+                }
+            });
+
+            socket.on('message:receive', (data) => {
+                console.log('Message received:', data);
+                addMessage(data.message, data.senderType, data.timestamp);
+            });
+
+            socket.on('typing:user-typing', (data) => {
+                if (data.userType === 'admin') {
+                    showTypingIndicator();
+                }
+            });
+
+            socket.on('typing:user-stopped', () => {
+                hideTypingIndicator();
+            });
+
+            socket.on('session:status-changed', (data) => {
+                addSystemMessage(`Chat status changed to: ${data.status}`);
+            });
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+
+            if (!message) return;
+
+            // Send via socket
+            socket.emit('message:send', {
+                sessionId: sessionId,
+                message: message,
+                senderType: 'member',
+                senderId: memberId,
+                senderName: memberName
+            });
+
+            // Clear input
+            input.value = '';
+
+            // Stop typing indicator
+            socket.emit('typing:stop', { sessionId: sessionId });
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        function handleTyping() {
+            // Start typing
+            socket.emit('typing:start', {
+                sessionId: sessionId,
+                userType: 'member',
+                userName: memberName
+            });
+
+            // Clear existing timeout
+            if (typingTimeout) {
+                clearTimeout(typingTimeout);
+            }
+
+            // Stop typing after 2 seconds
+            typingTimeout = setTimeout(() => {
+                socket.emit('typing:stop', { sessionId: sessionId });
+            }, 2000);
+        }
+
+        function addMessage(text, senderType, timestamp) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${senderType}`;
+
+            const time = new Date(timestamp).toLocaleTimeString([], { 
+                hour: '2-digit', 
+                minute: '2-digit' 
+            });
+
+            messageDiv.innerHTML = `
+                <div class="message-bubble">
+                    <div>${text}</div>
+                    <div class="message-time">${time}</div>
+                </div>
+            `;
+
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function addSystemMessage(text) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.style.textAlign = 'center';
+            messageDiv.style.padding = '10px';
+            messageDiv.style.fontSize = '12px';
+            messageDiv.style.color = '#6b7280';
+            messageDiv.style.fontStyle = 'italic';
+            messageDiv.textContent = text;
+
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function updateStatus(text, connected) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.textContent = text;
+            statusDiv.className = connected ? 'status connected' : 'status disconnected';
+        }
+
+        function showTypingIndicator() {
+            document.getElementById('typingIndicator').classList.add('show');
+        }
+
+        function hideTypingIndicator() {
+            document.getElementById('typingIndicator').classList.remove('show');
+        }
+    </script>
+</body>
+</html>

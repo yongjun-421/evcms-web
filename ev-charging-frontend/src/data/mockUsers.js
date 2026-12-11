@@ -1,0 +1,186 @@
+// This file simulates fetching data from your Laravel backend.
+
+export const members = [
+  {
+    id: 'M0001',
+    username: 'Jane Cooper',
+    email: 'jane@microsoft.com',
+    phone: '+60123456789', // <-- ADDED
+    tier: 'Bronze',
+    accPts: 200,
+    availPts: 200,
+    plan: 'Monthly',
+    status: 'Active',
+    startDate: '2024-06-15',
+    endDate: '2025-06-14',
+  },
+  {
+    id: 'M0002',
+    username: 'Floyd Miles',
+    email: 'floyd@yahoo.com',
+    phone: '+60162223333', // <-- ADDED
+    tier: 'Silver',
+    accPts: 600,
+    availPts: 600,
+    plan: 'Quarterly',
+    status: 'Inactive',
+    startDate: '2023-10-01',
+    endDate: '2024-01-01',
+  },
+  {
+    id: 'M0003',
+    username: 'Ronald Richards',
+    email: 'ronald@adobe.com',
+    phone: '+6591234567', // <-- ADDED (Singapore)
+    tier: 'Gold',
+    accPts: 2300,
+    availPts: 2300,
+    plan: 'Half-Year',
+    status: 'Inactive',
+    startDate: '2023-08-20',
+    endDate: '2024-02-20',
+  },
+  // ... and so on for all other members. I'll add them to the rest of the list.
+  {
+    id: 'M0004',
+    username: 'Marvin McKinney',
+    email: 'marvin@tesla.com',
+    phone: '+14155552671', // <-- ADDED (USA)
+    tier: 'Bronze',
+    accPts: 20,
+    availPts: 20,
+    plan: 'Annual',
+    status: 'Active',
+    startDate: '2024-01-10',
+    endDate: '2025-01-09',
+  },
+  {
+    id: 'M0005',
+    username: 'Jerome Bell',
+    email: 'jerome@google.com',
+    phone: '+60198765432', // <-- ADDED
+    tier: 'Bronze',
+    accPts: 50,
+    availPts: 50,
+    plan: 'Quarterly',
+    status: 'Active',
+    startDate: '2024-05-01',
+    endDate: '2024-08-01',
+  },
+  {
+    id: 'M0006',
+    username: 'Kathryn Murphy',
+    email: 'kathryn@microsoft.com',
+    phone: '+60111234567', // <-- ADDED
+    tier: 'Silver',
+    accPts: 632,
+    availPts: 632,
+    plan: 'Half-Year',
+    status: 'Active',
+    startDate: '2024-03-05',
+    endDate: '2024-09-05',
+  },
+  {
+    id: 'M0007',
+    username: 'Jacob Jones',
+    email: 'jacob@yahoo.com',
+    phone: '+6598765432', // <-- ADDED (Singapore)
+    tier: 'Silver',
+    accPts: 700,
+    availPts: 700,
+    plan: 'Half-Year',
+    status: 'Inactive',
+    startDate: '2023-09-11',
+    endDate: '2024-03-11',
+  },
+  {
+    id: 'M0008',
+    username: 'Cody Fisher',
+    email: 'cody@google.com',
+    phone: '+12125550123', // <-- ADDED (USA)
+    tier: 'Gold',
+    accPts: 800,
+    availPts: 800,
+    plan: 'Annual',
+    status: 'Active',
+    startDate: '2024-02-28',
+    endDate: '2025-02-27',
+  },
+  {
+    id: 'M0009',
+    username: 'Kristin Watson',
+    email: 'kristin@facebook.com',
+    phone: '+60123334444', // <-- ADDED
+    tier: 'Bronze',
+    accPts: 150,
+    availPts: 150,
+    plan: 'Quarterly',
+    status: 'Active',
+    startDate: '2024-04-18',
+    endDate: '2024-07-18',
+  },
+  {
+    id: 'M0010',
+    username: 'Esther Howard',
+    email: 'esther@apple.com',
+    phone: '+60167778888', // <-- ADDED
+    tier: 'Silver',
+    accPts: 950,
+    availPts: 950,
+    plan: 'Half-Year',
+    status: 'Active',
+    startDate: '2024-05-22',
+    endDate: '2024-11-22',
+  },
+  {
+    id: 'M0011',
+    username: 'Jenny Wilson',
+    email: 'jenny@amazon.com',
+    phone: '+60191112222', // <-- ADDED
+    tier: 'Gold',
+    accPts: 1200,
+    availPts: 1200,
+    plan: 'Annual',
+    status: 'Inactive',
+    startDate: '2024-01-30',
+    endDate: '2025-01-29',
+  },
+  {
+    id: 'M0012',
+    username: 'Robert Fox',
+    email: 'robert@netflix.com',
+    phone: '+6581112222', // <-- ADDED (Singapore)
+    tier: 'Gold',
+    accPts: 3000,
+    availPts: 3000,
+    plan: 'Annual',
+    status: 'Active',
+    startDate: '2023-12-01',
+    endDate: '2024-11-30',
+  },
+]
+
+// The admins array remains unchanged as it does not need date fields.
+export const admins = [
+  {
+    id: 'A0001',
+    username: 'Super Admin One',
+    email: 'sa1@yourapp.com',
+    role: 'Super Admin',
+    status: 'Active',
+  },
+  {
+    id: 'A0002',
+    username: 'Super Admin Two',
+    email: 'sa2@yourapp.com',
+    role: 'Super Admin',
+    status: 'Active',
+  },
+  {
+    id: 'W0001',
+    username: 'WL Admin Alpha',
+    email: 'wla@partner.com',
+    role: 'White Labelling Admin',
+    status: 'Active',
+  },
+]

@@ -1,0 +1,43 @@
+# Installed dependencies and local services
+**/node_modules/
+**/vendor/
+**/.local/
+/mailpit.exe
+
+# Machine-specific configuration and credentials
+**/.env
+**/.env.*
+!**/.env.example
+**/auth.json
+/Account Details
+**/*.pem
+**/*.key
+**/*.jks
+**/*.p12
+**/*.p8
+
+# Runtime output, data and generated builds
+**/*.log
+**/*.pid
+**/*.tmp
+**/*.zip
+**/*.dump
+**/*.backup
+**/*.sqlite
+**/*.sqlite3
+**/tmp/
+**/output/
+**/dist/
+**/coverage/
+**/.phpunit.cache/
+**/.phpunit.result.cache
+/ev-charging-backend/bootstrap/cache/*
+!/ev-charging-backend/bootstrap/cache/.gitignore
+/ev-charging-backend/storage/cache/
+/ev-charging-backend/public/storage/
+/ev-charging-backend/public/build/
+/ev-charging-backend/public/hot
+**/.vscode/
+**/.idea/
+**/.DS_Store
+

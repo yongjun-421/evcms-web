@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Reverb Test - Simple</title>
+    <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .status {
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 5px;
+            font-size: 18px;
+        }
+        .connected { background: #d4edda; color: #155724; }
+        .disconnected { background: #f8d7da; color: #721c24; }
+        .connecting { background: #fff3cd; color: #856404; }
+        .message {
+            border: 1px solid #007bff;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            background: #e7f3ff;
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            white-space: pre-wrap;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 5px;
+        }
+        button:hover { background: #0056b3; }
+        .info { background: #d1ecf1; padding: 15px; border-radius: 5px; margin: 20px 0; }
+    </style>
+</head>
+<body>
+    <h1>🔌 Reverb Broadcasting Test (Simple)</h1>
+    
+    <div id="status" class="status connecting">⏳ Connecting...</div>
+    
+    <div class="info">
+        <strong>📋 Instructions:</strong>
+        <ol>
+            <li>Make sure Reverb is running: <code>php artisan reverb:start</code></li>
+            <li>Make sure Queue Worker is running: <code>php artisan queue:work</code></li>
+            <li>Make sure Laravel server is running: <code>php artisan serve</code></li>
+            <li>Click "Load Available Sessions" to see existing charging sessions</li>
+            <li>Select a session or enter a Session ID manually</li>
+            <li>Wait for "Connected" status above</li>
+            <li>Click "Subscribe" to listen for events on that session</li>
+            <li>Click "Test Broadcast" to trigger test events</li>
+        </ol>
+    </div>
+
+    <div style="background: #f8f9fa; padding: 20px; border-radius: 5px; margin: 20px 0;">
+        <h3>🎯 Session Selection</h3>
+        <div style="margin: 10px 0;">
+            <label for="sessionId" style="display: block; margin-bottom: 5px; font-weight: bold;">Session ID:</label>
+            <input type="number" id="sessionId" placeholder="Enter session ID" style="padding: 8px; width: 200px; font-size: 16px;">
+            <button onclick="subscribeToSession()">📡 Subscribe</button>
+            <button onclick="loadSessions()">📋 Load Available Sessions</button>
+        </div>
+        <div id="sessionList" style="margin-top: 15px;"></div>
+        <div id="currentSubscription" style="margin-top: 10px; color: #666; font-style: italic;"></div>
+    </div>
+
+    <div>
+        <button onclick="testBroadcast()">🧪 Test Broadcast</button>
+        <button onclick="clearMessages()">🗑️ Clear Messages</button>
+    </div>
+    
+    <h2>📨 Received Messages (<span id="count">0</span>)</h2>
+    <div id="messages"></div>
+
+    <script>
+        let pusher;
+        let channel;
+        let messageCount = 0;
+        let currentSessionId = null;
+
+        // Initialize Pusher (Reverb uses Pusher protocol)
+        function init() {
+            try {
+                // Enable Pusher logging for debugging
+                Pusher.logToConsole = true;
+
+                pusher = new Pusher('local-app-key', {
+                    wsHost: 'localhost',
+                    wsPort: 8081,
+                    forceTLS: false,
+                    disableStats: true,
+                    enabledTransports: ['ws', 'wss'],
+                    cluster: 'mt1' // Required but not used by Reverb
+                });
+
+                // Connection state
+                pusher.connection.bind('connected', () => {
+                    updateStatus('✅ Connected to Reverb! Select a session to subscribe.', 'connected');
+                    console.log('✅ Connected to Reverb');
+                });
+
+                pusher.connection.bind('disconnected', () => {
+                    updateStatus('❌ Disconnected from Reverb', 'disconnected');
+                    console.log('❌ Disconnected');
+                });
+
+                pusher.connection.bind('error', (err) => {
+                    updateStatus('❌ Connection Error: ' + (err.error?.data?.message || 'Unknown'), 'disconnected');
+                    console.error('Connection error:', err);
+                });
+
+                pusher.connection.bind('state_change', (states) => {
+                    console.log('State:', states.previous, '→', states.current);
+                });
+
+            } catch (error) {
+                updateStatus('❌ Failed to initialize: ' + error.message, 'disconnected');
+                console.error('Init error:', error);
+            }
+        }
+
+        // Load available sessions from API
+        function loadSessions() {
+            addMessage('System', '📋 Loading available sessions...', 'info');
+            
+            // Try to load from the test endpoint first
+            fetch('/api/test/charging-sessions', {
+                headers: {
+                    'Accept': 'application/json'
+                }
+            })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('API Response:', data);
+                    
+                    // Handle different response formats
+                    let sessions = [];
+                    if (Array.isArray(data)) {
+                        sessions = data;
+                    } else if (data.data && Array.isArray(data.data)) {
+                        sessions = data.data;
+                    } else if (typeof data === 'object') {
+                        // If it's an object, convert to array
+                        sessions = Object.values(data.data || data);
+                    }
+                    
+                    if (!Array.isArray(sessions) || sessions.length === 0) {
+                        document.getElementById('sessionList').innerHTML = 
+                            '<p style="color: #856404;">⚠️ No sessions found. Create a session first using Tinker or the mobile app.</p>';
+                        addMessage('System', '⚠️ No sessions available', 'info');
+                        return;
+                    }
+                    
+                    let html = '<strong>Available Sessions:</strong><ul style="margin: 10px 0;">';
+                    sessions.forEach(session => {
+                        const status = session.status || 'unknown';
+                        const emoji = status === 'active' ? '🟢' : status === 'completed' ? '✅' : status === 'ongoing' ? '🔵' : '⚪';
+                        const memberId = session.member_id ? ` (Member #${session.member_id})` : '';
+                        const chargerId = session.charger_id ? ` - Charger #${session.charger_id}` : '';
+                        html += `<li>${emoji} Session #${session.id} - ${status}${memberId}${chargerId}
+                                <button onclick="selectSession(${session.id})" style="padding: 5px 10px; font-size: 14px;">Select</button>
+                                </li>`;
+                    });
+                    html += '</ul>';
+                    document.getElementById('sessionList').innerHTML = html;
+                    addMessage('System', `✅ Loaded ${sessions.length} session(s)`, 'success');
+                })
+                .catch(error => {
+                    console.error('Load sessions error:', error);
+                    document.getElementById('sessionList').innerHTML = 
+                        '<p style="color: #721c24;">❌ Failed to load sessions: ' + error.message + '</p>' +
+                        '<p style="color: #666; font-size: 14px;">Make sure the Laravel server is running and the test endpoint is available.</p>';
+                    addMessage('Error', '❌ Failed to load sessions: ' + error.message, 'error');
+                });
+        }
+
+        // Select a session
+        function selectSession(sessionId) {
+            document.getElementById('sessionId').value = sessionId;
+            subscribeToSession();
+        }
+
+        // Subscribe to a specific session
+        function subscribeToSession() {
+            const sessionId = document.getElementById('sessionId').value;
+            
+            if (!sessionId) {
+                alert('Please enter a session ID');
+                return;
+            }
+
+            // Unsubscribe from previous channel if exists
+            if (channel) {
+                pusher.unsubscribe(channel.name);
+                addMessage('System', `🔌 Unsubscribed from previous channel`, 'info');
+            }
+
+            currentSessionId = sessionId;
+            const channelName = `charging-session.${sessionId}`;
+
+            try {
+                // Subscribe to public channel (no auth needed for testing)
+                channel = pusher.subscribe(channelName);
+
+                channel.bind('pusher:subscription_succeeded', () => {
+                    console.log(`✅ Subscribed to ${channelName}`);
+                    addMessage('System', `✅ Subscribed to ${channelName}`, 'success');
+                    document.getElementById('currentSubscription').innerHTML = 
+                        `📡 Currently listening to: <strong>${channelName}</strong>`;
+                });
+
+                channel.bind('pusher:subscription_error', (error) => {
+                    console.error('❌ Subscription error:', error);
+                    addMessage('Error', '❌ Failed to subscribe: ' + JSON.stringify(error), 'error');
+                });
+
+                // Listen for test event
+                channel.bind('App\\Events\\TestBroadcastEvent', (data) => {
+                    console.log('🧪 TestBroadcastEvent:', data);
+                    addMessage('TestBroadcastEvent', JSON.stringify(data, null, 2), 'success');
+                });
+
+                // Listen for charging events
+                channel.bind('App\\Events\\ChargingStartedEvent', (data) => {
+                    console.log('📡 ChargingStartedEvent:', data);
+                    addMessage('ChargingStartedEvent', JSON.stringify(data, null, 2), 'success');
+                });
+
+                channel.bind('App\\Events\\ChargingProgressEvent', (data) => {
+                    console.log('📊 ChargingProgressEvent:', data);
+                    addMessage('ChargingProgressEvent', JSON.stringify(data, null, 2), 'info');
+                });
+
+                channel.bind('App\\Events\\ChargingCompleteEvent', (data) => {
+                    console.log('✅ ChargingCompleteEvent:', data);
+                    addMessage('ChargingCompleteEvent', JSON.stringify(data, null, 2), 'success');
+                });
+
+            } catch (error) {
+                console.error('Subscribe error:', error);
+                addMessage('Error', 'Failed to subscribe: ' + error.message, 'error');
+            }
+        }
+
+        // Test broadcast by calling backend
+        function testBroadcast() {
+            if (!currentSessionId) {
+                alert('Please subscribe to a session first!');
+                return;
+            }
+
+            addMessage('System', `🧪 Triggering test broadcast for session ${currentSessionId}...`, 'info');
+            
+            fetch(`/api/test/broadcast-session?session_id=${currentSessionId}`)
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('Test response:', data);
+                    if (data.success) {
+                        addMessage('System', `✅ Test broadcast triggered for session ${currentSessionId}! Check queue worker terminal.`, 'success');
+                        if (data.events_dispatched && data.events_dispatched.length > 0) {
+                            addMessage('System', `Events dispatched: ${data.events_dispatched.join(', ')}`, 'info');
+                        }
+                    } else {
+                        addMessage('Error', `❌ ${data.error}: ${data.message || ''}`, 'error');
+                    }
+                })
+                .catch(error => {
+                    console.error('Test error:', error);
+                    addMessage('Error', '❌ Failed to trigger test: ' + error.message, 'error');
+                });
+        }
+
+        // Update status display
+        function updateStatus(message, className) {
+            const statusEl = document.getElementById('status');
+            statusEl.innerHTML = message;
+            statusEl.className = 'status ' + className;
+        }
+
+        // Add message to display
+        function addMessage(title, content, type = 'info') {
+            messageCount++;
+            document.getElementById('count').textContent = messageCount;
+
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message';
+            
+            const timestamp = new Date().toLocaleTimeString();
+            const emoji = type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️';
+            
+            messageDiv.innerHTML = `
+                <h3>${emoji} ${title} <small style="color: #666;">${timestamp}</small></h3>
+                <pre>${content}</pre>
+            `;
+            
+            messagesDiv.insertBefore(messageDiv, messagesDiv.firstChild);
+        }
+
+        // Clear messages
+        function clearMessages() {
+            document.getElementById('messages').innerHTML = '';
+            messageCount = 0;
+            document.getElementById('count').textContent = '0';
+        }
+
+        // Initialize on page load
+        window.onload = init;
+    </script>
+
+    <hr style="margin: 40px 0;">
+    
+    <h2>🔍 Manual Test Options</h2>
+    
+    <p><strong>Option 1:</strong> Use the "Load Available Sessions" button above to see existing sessions</p>
+    
+    <p><strong>Option 2:</strong> Create a new test session using Tinker:</p>
+    <pre>php artisan tinker
+
+// Get a member and charger
+$member = App\Models\Member::first();
+$charger = App\Models\Charger::first();
+
+// Create a test session
+$session = App\Models\ChargingSession::create([
+    'member_id' => $member->id,
+    'charger_id' => $charger->id,
+    'status' => 'active',
+    'start_time' => now(),
+    'energy_consumed' => 0,
+    'cost' => 0,
+]);
+
+echo "Created session ID: " . $session->id;
+
+// Test broadcasting an event
+event(new App\Events\ChargingStartedEvent($session));</pre>
+
+    <p><strong>Option 3:</strong> List all sessions from database:</p>
+    <pre>php artisan tinker
+
+// List all sessions with IDs
+App\Models\ChargingSession::select('id', 'status', 'member_id', 'charger_id')->get();
+
+// Get a specific session and broadcast event
+$session = App\Models\ChargingSession::find(1); // Replace 1 with your session ID
+event(new App\Events\ChargingStartedEvent($session));</pre>
+
+    <h2>🐛 Troubleshooting</h2>
+    <ul>
+        <li><strong>Stuck on "Connecting"?</strong> Check Reverb is running on port 8081</li>
+        <li><strong>Connection refused?</strong> Verify port 8081 is not blocked</li>
+        <li><strong>No messages?</strong> Check queue worker is processing jobs</li>
+        <li><strong>Check browser console (F12)</strong> for detailed error messages</li>
+    </ul>
+</body>
+</html>
