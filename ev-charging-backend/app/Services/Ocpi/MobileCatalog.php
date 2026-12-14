@@ -46,9 +46,25 @@ class MobileCatalog
         $tariffs = OcpiCatalogObject::where('ocpi_partner_id', $p->id)->where('kind', 'tariffs')->where('present', true)
             ->where('country_code', $row->country_code)->where('party_id', $row->party_id)->get()->keyBy('external_id');
         $connectors = []; $updated = $row->source_updated_at;
+        $busy = \App\Models\OcpiChargingSession::where('location_id', $row->id)
+            ->whereNotIn('status', ['completed','failed'])->pluck('member_id', 'evse_uid')->all();
+        $tickets = \Illuminate\Support\Facades\DB::table('charging_waitlist')->where('location_id', $row->id)->orderBy('id');
+        $lines = $tickets->get()->groupBy('evse_uid');
+        foreach ($lines as $uid => $line) {
+            $head = $line->first();
+            if (!isset($busy[$uid]) && (!$head->expires_at || Carbon::parse($head->expires_at)->isPast())) {
+                app(ChargingQueue::class)->advanceBay($row->id, $head->evse_key);
+                $lines->put($uid, (clone $tickets)->where('evse_uid', $uid)->get());
+            }
+        }
         $bookings = OcpiReservation::where('location_id',$row->id)->unreleased()->get()->keyBy('evse_uid');
         foreach ($location['evses'] as $evse) {
             if ($evse['status'] === 'REMOVED') continue;
+            $line = $lines->get($evse['uid']);
+            $head = $line?->first();
+            $held = $head && $head->member_id !== auth()->id();
+            $inLine = $line?->contains('member_id', auth()->id());
+            $occupied = isset($busy[$evse['uid']]);
             foreach ($evse['connectors'] as $connector) {
                 $booking = $bookings->get($evse['uid']);
                 $mine = $booking && auth()->user() instanceof \App\Models\Member && $booking->member_id === auth()->id();
@@ -65,8 +81,13 @@ class MobileCatalog
                     'label' => ($evse['physical_reference'] ?? $evse['uid']).' / '.$connector['id'],
                     'standard' => ['IEC_62196_T2_COMBO' => 'CCS2', 'IEC_62196_T2' => 'Type 2', 'CHADEMO' => 'CHAdeMO'][$connector['standard']] ?? $connector['standard'],
                     'power_kw' => isset($connector['max_electric_power']) ? $connector['max_electric_power'] / 1000 : null,
-                    'availability' => $booking && (!$mine || $booking->starts_at->isFuture()) && $evse['status'] === 'AVAILABLE' ? 'unavailable'
-                        : match ($evse['status']) { 'AVAILABLE' => 'available', 'CHARGING' => 'occupied', 'UNKNOWN' => 'unknown', default => 'unavailable' },
+                    'charging_mine' => $occupied && $busy[$evse['uid']] === auth()->id(),
+                    'turn_active' => !$occupied && (bool) $head?->expires_at,
+                    'turn_mine' => !$occupied && (bool) $head?->expires_at && !$held,
+                    'waiting_count' => max(0, ($line?->count() ?? 0) - (!$occupied && $head?->expires_at ? 1 : 0)),
+                    'queue_open' => !$booking && !$inLine && ($occupied ? $busy[$evse['uid']] !== auth()->id() : $held),
+                    'availability' => ($occupied || $held) ? 'occupied' : ($booking && (!$mine || $booking->starts_at->isFuture()) && $evse['status'] === 'AVAILABLE' ? 'unavailable'
+                        : match ($evse['status']) { 'AVAILABLE' => 'available', 'CHARGING' => 'occupied', 'UNKNOWN' => 'unknown', default => 'unavailable' }),
                     'booking' => $booking ? ['mine'=>(bool)$mine,'ends_at'=>$booking->ends_at->toIso8601String()] : null,
                     'tariffs' => $prices, 'pricing_warning' => $missing ? 'Some referenced prices are missing. Confirm the complete tariff before charging.' : null];
             }

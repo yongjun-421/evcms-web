@@ -5,6 +5,14 @@ use App\Models\Member;
 use App\Services\ChargingRecords;
 use Illuminate\Http\Request;
 class ChargingRecordsController extends Controller {
+    public function budget(Request $r) {
+        abort_unless($r->user() instanceof Member, 403);
+        $data = $r->validate(['limit_cents' => 'required|integer|min:1|max:99999999']);
+        \Illuminate\Support\Facades\DB::table('charging_budgets')->upsert([
+            ['member_id' => $r->user()->id, 'limit_cents' => $data['limit_cents']]
+        ], ['member_id'], ['limit_cents']);
+        return response()->json(['limit_cents' => (int) $data['limit_cents']]);
+    }
     public function dashboard(Request $r, ChargingRecords $records) {
         abort_unless($r->user() instanceof Member, 403);
         return response()->json(['data' => $records->dashboard($r->user())]);

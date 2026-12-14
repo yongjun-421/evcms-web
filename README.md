@@ -22,6 +22,12 @@ Refer to `ev-charging-backend/LOCAL_DEVELOPMENT.md`, `OCPI_CONNECTION.md` and th
 
 Google Routes and Stripe test payments require your own configured keys. The current charging-provider and battery behaviour is simulated. Live company OCPI acceptance, physical charger control and commercial settlement are not claimed.
 
+## Additional downloaded-copy features
+
+The source update includes per-bay charging queues with expiring turns and missed-turn acknowledgement, a member-specific monthly charging budget, and simulated RFID session-start handling. The RFID identifiers in this demonstration are synthetic member-bound cards, not a physical reader integration.
+
+These features require the migrations `2026_12_11_000001_create_charging_queue_and_budgets.php` and `2026_12_11_000002_create_missed_charging_turns.php`. After configuring and backing up the intended installation database, apply pending migrations with `php artisan migrate` before using the new routes. The upload does not apply migrations to an existing database automatically.
+
 ## Submission contents
 
 This upload includes application source, dependency manifests/lock files, environment templates, database migrations/seeders, tests and simulator source. It excludes installed dependencies, the running PostgreSQL database, downloaded PostgreSQL/Mailpit binaries, simulator connection state, real environment files, account-detail notes, caches, runtime uploads and logs.

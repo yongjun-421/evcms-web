@@ -22,11 +22,11 @@ class ChargingFlow {
         return Http::withHeaders(['Authorization' => 'Token '.base64_encode($p->outgoing_token)])
             ->acceptJson()->connectTimeout(2)->timeout(5)->withoutRedirecting();
     }
-    public function start(Member $member, string $locationId, string $connectorKey, int $vehicleId, array $driverLocation, float $initialSoc = 50, float $targetSoc = 100): OcpiChargingSession {
+    public function start(Member $member, string $locationId, string $connectorKey, int $vehicleId, array $driverLocation, float $initialSoc = 50, float $targetSoc = 100, bool $rfid = false, ?int $ticketId = null): OcpiChargingSession {
         $this->enabled();
         Validator::make(['initial_soc' => $initialSoc], ['initial_soc' => 'required|numeric|min:0|lt:100'])->validate();
         Validator::make(['initial_soc' => $initialSoc, 'target_soc' => $targetSoc], ['target_soc' => 'required|numeric|gt:initial_soc|lte:100'])->validate();
-        $session = DB::transaction(function () use ($member, $locationId, $connectorKey, $vehicleId, $driverLocation, $initialSoc, $targetSoc) {
+        $session = DB::transaction(function () use ($member, $locationId, $connectorKey, $vehicleId, $driverLocation, $initialSoc, $targetSoc, $rfid, $ticketId) {
             Member::whereKey($member->id)->lockForUpdate()->firstOrFail();
             $vehicle = Vehicle::with('model.brand')->where('member_id', $member->id)->lockForUpdate()->find($vehicleId);
             abort_unless($vehicle, 422, 'The selected vehicle is no longer available. Please choose one of your vehicles.');
@@ -51,6 +51,7 @@ class ChargingFlow {
             abort_unless($display && !$display['pricing_warning'] && collect($display['tariffs'])->contains(fn ($t) => $t['status'] === 'active'), 409, 'Current pricing is unavailable. Choose another connector.');
             $evseKey = hash('sha256', $row->id.':'.$evse['uid']);
             abort_if(OcpiChargingSession::where('evse_key', $evseKey)->whereNotIn('status', ['completed', 'failed'])->exists(), 409, 'This charger already has a pending or active session.');
+            app(ChargingQueue::class)->claim($member, $evseKey, $connectorKey, $ticketId);
             return OcpiChargingSession::create([
                 'member_id' => $member->id, 'ocpi_partner_id' => $row->ocpi_partner_id, 'location_id' => $row->id,
                 'evse_uid' => $evse['uid'], 'connector_id' => $chosen['id'], 'evse_key' => $evseKey,
@@ -58,7 +59,7 @@ class ChargingFlow {
                 'pricing_snapshot' => ['location' => $row->payload, 'evse' => $evse, 'connector' => $chosen,
                     'tariffs' => OcpiCatalogObject::where('ocpi_partner_id', $row->ocpi_partner_id)->where('kind', 'tariffs')
                         ->where('present', true)->whereIn('external_id', $chosen['tariff_ids'] ?? [])->get()->pluck('payload')->all()],
-                'snapshot' => ['station' => $row->payload['name'] ?? $row->external_id, 'provider' => $row->payload['operator']['name'] ?? $row->partner->name,
+                'snapshot' => ['start_method' => $rfid ? 'simulated_rfid' : 'app', 'station' => $row->payload['name'] ?? $row->external_id, 'provider' => $row->payload['operator']['name'] ?? $row->partner->name,
                     'connector' => $display['standard'].' · '.$display['label'], 'power_kw' => $display['power_kw'],
                     'vehicle_id' => $vehicle->id, 'vehicle' => trim(($vehicle->model?->brand?->name ?? '').' '.($vehicle->model?->name ?? 'Vehicle')),
                     'license_plate' => $vehicle->license_plate,
@@ -216,7 +217,11 @@ class ChargingFlow {
             OcpiChargingSession::whereKey($session->id)->whereNotIn('status', ['completed', 'failed'])
                 ->update(['warning' => 'Could not verify the session with the provider. Displayed readings may be out of date.']);
         }
-        return $session->fresh();
+        $latest = $session->fresh();
+        if ($latest->status === 'completed') {
+            app(ChargingQueue::class)->advanceBay($latest->location_id, $latest->evse_key);
+        }
+        return $latest;
     }
     public function view(OcpiChargingSession $s): array {
         $p = $s->payload;

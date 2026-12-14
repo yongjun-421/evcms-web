@@ -68,8 +68,15 @@ class ChargingRecords {
         return ['data' => $rows, 'next_cursor' => $page->nextCursor()?->encode()];
     }
     public function dashboard(Member $m): array {
+        $month = CarbonImmutable::now('Asia/Kuala_Lumpur')->startOfMonth();
+        $monthly = ['month' => $month->format('F Y'), 'spent_cents' => 0, 'missing' => 0,
+            'limit_cents' => DB::table('charging_budgets')->where('member_id', $m->id)->value('limit_cents')];
         $count = 0; $known = 0; $energy = 0; $seconds = 0; $cents = 0; $simulated = 0; $simCents = 0; $simKnown = 0; $unavailable = 0; $incomplete = 0; $pending = []; $pendingPayments = 0;
-        $add = function ($kwh, $duration, $cost, bool $sim, ?string $pendingId = null, bool $unpaid = false) use (&$count, &$known, &$energy, &$seconds, &$cents, &$simulated, &$simCents, &$simKnown, &$unavailable, &$incomplete, &$pending, &$pendingPayments) {
+        $add = function ($ended, $kwh, $duration, $cost, bool $sim, ?string $pendingId = null, bool $unpaid = false) use ($month, &$monthly, &$count, &$known, &$energy, &$seconds, &$cents, &$simulated, &$simCents, &$simKnown, &$unavailable, &$incomplete, &$pending, &$pendingPayments) {
+            if ($ended && CarbonImmutable::parse($ended)->setTimezone('Asia/Kuala_Lumpur')->isSameMonth($month)) {
+                if ($cost === null) $monthly['missing']++;
+                else $monthly['spent_cents'] += (int) round($cost * 100);
+            }
             $count++; $energy += (int) round(($kwh ?? 0) * 1000000); $seconds += $duration ?? 0;
             if ($kwh === null || $duration === null) $incomplete++;
             if ($sim) $simulated++;
@@ -77,13 +84,13 @@ class ChargingRecords {
             elseif ($pendingId) $pending[] = $pendingId;
             else $unavailable++;
         };
-        foreach ($this->local($m)->lazyById(100) as $s) $add($this->number($s->energy_consumed), $this->duration($s->start_time, $s->end_time), $this->number($s->net_cost ?? $s->cost), app(LocalDemoCharging::class)->simulated($s), null, $s->canPay());
+        foreach ($this->local($m)->lazyById(100) as $s) $add($s->end_time, $this->number($s->energy_consumed), $this->duration($s->start_time, $s->end_time), $this->number($s->net_cost ?? $s->cost), app(LocalDemoCharging::class)->simulated($s), null, $s->canPay());
         foreach ($this->network($m)->with('chargeRecord', 'partner')->lazyById(100) as $s) {
             $r = $this->networkView($s);
-            $add($r['kwh'], $r['duration_seconds'], $r['bill']['total'], $r['is_simulated'], $r['bill']['status'] === 'pending' ? $s->id : null,
+            $add($r['ended_at'], $r['kwh'], $r['duration_seconds'], $r['bill']['total'], $r['is_simulated'], $r['bill']['status'] === 'pending' ? $s->id : null,
                 $r['is_simulated'] && $r['payment_status'] === 'unpaid');
         }
-        return ['currency' => 'MYR', 'completed_sessions' => $count, 'billed_sessions' => $known, 'pending_payments' => $pendingPayments, 'pending_bills' => count($pending), 'unavailable_bills' => $unavailable,
+        return ['monthly_budget' => $monthly, 'currency' => 'MYR', 'completed_sessions' => $count, 'billed_sessions' => $known, 'pending_payments' => $pendingPayments, 'pending_bills' => count($pending), 'unavailable_bills' => $unavailable,
             'pending_bill_session_ids' => $pending, 'total_charging_seconds' => $seconds, 'total_energy_kwh' => $energy / 1000000,
             'total_cost' => $count && !$known ? null : $cents / 100, 'simulated_sessions' => $simulated,
             'simulated_cost' => $simulated && !$simKnown ? null : $simCents / 100, 'incomplete_sessions' => $incomplete,

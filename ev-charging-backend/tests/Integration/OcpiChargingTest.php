@@ -56,6 +56,86 @@ class OcpiChargingTest extends TestCase {
         $r = $this->postJson('/api/mobile/roaming/sessions', ['location_id' => $this->location->id, 'connector_id' => $key, 'vehicle_id' => $this->vehicle->id, 'driver_location' => $this->driverLocation(), ...$extra])->assertStatus(202);
         return OcpiChargingSession::findOrFail($r->json('data.id'));
     }
+    public function test_simulated_rfid_checks_card_before_starting_and_preserves_target(): void {
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $endpoint = '/api/mobile/roaming/rfid/sessions';
+        $body = ['location_id' => $this->location->id, 'connector_id' => app(MobileCatalog::class)->location($this->location)['connectors'][0]['id'],
+            'vehicle_id' => $this->vehicle->id, 'driver_location' => $this->driverLocation(), 'initial_soc' => 79, 'target_soc' => 80];
+        foreach ([[], ['card_uid' => 'DEMO-BLOCKED-'.$this->member->id], ['card_uid' => 'DEMO-UNKNOWN'],
+            ['card_uid' => 'DEMO-ACTIVE-foreign']] as $tap) {
+            $this->postJson($endpoint, $body + $tap)->assertUnprocessable();
+        }
+        Http::assertNothingSent();
+        $this->assertSame(0, OcpiChargingSession::where('member_id', $this->member->id)->count());
+        $body['card_uid'] = 'DEMO-ACTIVE-'.$this->member->id;
+        $start = $this->postJson($endpoint, $body)->assertStatus(202);
+        $session = OcpiChargingSession::findOrFail($start->json('data.id'));
+        $this->assertSame('simulated_rfid', $session->snapshot['start_method']);
+        $this->assertEquals(80, $session->snapshot['battery_simulation']['target_percent']);
+        $this->postJson($endpoint, $body)->assertConflict();
+        Http::assertSentCount(2);
+    }
+    public function test_queue_handoff_expiry_rfid_and_duplicate_joins(): void {
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $url = '/api/mobile/roaming/queue';
+        $session = $this->start();
+        $first = $this->member->replicate(['email','refer_code']);
+        $first->email = Str::uuid().'@example.test';
+        $first->refer_code = Str::random(8);
+        $first->save();
+        $second = $first->replicate(['email','refer_code']);
+        $second->email = Str::uuid().'@example.test';
+        $second->refer_code = Str::random(8);
+        $second->save();
+        $key = app(MobileCatalog::class)->location($this->location)['connectors'][0]['id'];
+        $bay = ['location_id' => $this->location->id, 'connector_id' => $key];
+        $this->postJson($url, $bay)->assertConflict();
+        Sanctum::actingAs($first);
+        $status = fn () => app(MobileCatalog::class)->location($this->location)['connectors'][0];
+        $this->assertTrue($status()['queue_open']);
+        $this->assertFalse($status()['charging_mine']);
+        $this->assertSame(0, $status()['waiting_count']);
+        $ticket = $this->postJson($url, $bay)->assertOk()->assertJsonPath('data.position', 1)->json('data.id');
+        $this->postJson($url, $bay)->assertOk()->assertJsonPath('data.id', $ticket)->assertJsonPath('data.count', 1);
+        Sanctum::actingAs($second);
+        $next = $this->postJson($url, $bay)->assertOk()->assertJsonPath('data.position', 2)->json('data.id');
+        $this->assertSame(2, $status()['waiting_count']);
+        $this->assertFalse($status()['turn_active']);
+        $this->deleteJson($url.'/'.$ticket)->assertOk()->assertJsonPath('data.position', 2);
+        $this->deleteJson($url.'/'.$next)->assertOk()->assertJsonPath('data', null);
+        $this->postJson($url, $bay)->assertOk()->assertJsonPath('data.position', 2);
+        $this->fake([$this->payload($session, 'COMPLETED')]);
+        $queue = app(\App\Services\Ocpi\ChargingQueue::class);
+        $queue->reconcileWaitingBays();
+        $this->assertNotNull(DB::table('charging_waitlist')->find($ticket)->expires_at);
+        $this->assertTrue($status()['turn_active']);
+        $this->assertFalse($status()['turn_mine']);
+        $this->assertSame(1, $status()['waiting_count']);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.expires_at', null);
+        $vehicle = Vehicle::create(['member_id' => $second->id, 'model_id' => $this->vehicle->model_id,
+            'license_plate' => 'QUEUE 123', 'is_default' => true]);
+        $start = $bay + ['vehicle_id' => $vehicle->id, 'driver_location' => $this->driverLocation(), 'card_uid' => 'DEMO-ACTIVE-'.$second->id];
+        $this->postJson('/api/mobile/roaming/rfid/sessions', $start)->assertConflict();
+        Sanctum::actingAs($first);
+        $this->assertNotNull($this->getJson($url)->assertOk()->json('data.expires_at'));
+        $this->travel(121)->seconds();
+        $queue->reconcileWaitingBays();
+        $this->assertNull(DB::table('charging_waitlist')->find($ticket));
+        $this->getJson($url)->assertOk()->assertJsonPath('data', null)
+            ->assertJsonPath('missed.ticket_id', $ticket)->assertJsonPath('missed.passed_on', true);
+        $this->deleteJson($url.'/missed/'.$ticket)->assertNoContent();
+        $this->getJson($url)->assertOk()->assertJsonPath('missed', null);
+        Sanctum::actingAs($second);
+        $turn = $this->getJson($url)->assertOk()->assertJsonPath('data.position', 1)->assertJsonPath('data.count', 1)
+            ->assertJsonPath('missed', null)->json('data');
+        $this->assertSame(120, strtotime($turn['expires_at']) - strtotime($turn['server_time']));
+        $start['driver_location'] = $this->driverLocation();
+        $this->postJson('/api/mobile/roaming/rfid/sessions', $start + ['queue_ticket_id' => $ticket])->assertConflict();
+        $start['queue_ticket_id'] = $turn['id'];
+        $start['driver_location'] = $this->driverLocation();
+        $this->postJson('/api/mobile/roaming/rfid/sessions', $start)->assertStatus(202);
+        $this->getJson($url)->assertOk()->assertJsonPath('data', null);
+    }
     private function driverLocation(): array {
         return ['latitude' => (float) $this->location->payload['coordinates']['latitude'],
             'longitude' => (float) $this->location->payload['coordinates']['longitude'], 'accuracy' => 5, 'timestamp' => now()->getTimestampMs()];

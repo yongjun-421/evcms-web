@@ -22,6 +22,28 @@ class ChargingRecordsTest extends TestCase {
         $this->location = OcpiCatalogObject::create(['ocpi_partner_id' => $this->partner->id, 'kind' => 'locations', 'country_code' => 'MY', 'party_id' => 'HIS',
             'external_id' => 'dashboard-location', 'payload' => [], 'present' => true, 'source_updated_at' => now()]);
     }
+    public function test_monthly_budget_filters_owner_and_month_and_counts_each_bill_once(): void {
+        $url = '/api/mobile/charging/budget';
+        $dashboard = '/api/mobile/charging/dashboard';
+        $this->travelTo(\Carbon\Carbon::parse('2026-10-31 23:59:00', 'Asia/Kuala_Lumpur'));
+        $this->putJson($url, ['limit_cents' => 0])->assertUnprocessable();
+        $this->putJson($url, ['limit_cents' => 1000])->assertOk();
+        $this->putJson($url, ['limit_cents' => 500])->assertOk();
+        $this->bill($this->demoSession(), 1.23);
+        $this->localSession();
+        $this->demoSession();
+        $other = $this->member();
+        $this->bill($this->demoSession(owner: $other), 19.99);
+        for ($i = 0; $i < 2; $i++) {
+            $this->getJson($dashboard)->assertOk()->assertJsonPath('data.monthly_budget.spent_cents', 373)
+                ->assertJsonPath('data.monthly_budget.limit_cents', 500)->assertJsonPath('data.monthly_budget.missing', 1);
+        }
+        $this->travel(2)->minutes();
+        $this->getJson($dashboard)->assertOk()->assertJsonPath('data.monthly_budget.spent_cents', 0)
+            ->assertJsonPath('data.monthly_budget.limit_cents', 500)->assertJsonPath('data.monthly_budget.missing', 0);
+        Sanctum::actingAs($other);
+        $this->getJson($dashboard)->assertOk()->assertJsonPath('data.monthly_budget.limit_cents', null);
+    }
     private function member(): Member {
         return Member::create(['full_name' => 'Dashboard Test', 'phone_no' => '', 'refer_code' => Str::random(8), 'status' => 'active', 'email' => Str::uuid().'@example.test', 'password' => 'unused']);
     }

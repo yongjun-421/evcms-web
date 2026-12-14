@@ -12,6 +12,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\RequireMobileMember::cla
 });
 
 Route::middleware('auth:sanctum')->prefix('charging')->group(function () {
+    Route::put('/budget', [\App\Http\Controllers\Api\V1\ChargingRecordsController::class, 'budget']);
     Route::get('/estimate-options/{source}/{id}', [\App\Http\Controllers\Api\V1\ChargingCostEstimateController::class, 'options'])
         ->whereIn('source', ['local', 'ocpi'])->where('id', '[A-Za-z0-9-]{1,40}')->middleware(\App\Http\Middleware\RequireMobileMember::class);
     Route::post('/cost-estimate', [\App\Http\Controllers\Api\V1\ChargingCostEstimateController::class, 'estimate'])
@@ -34,8 +35,12 @@ Route::middleware('auth:sanctum')->prefix('roaming')->group(function () {
     });
     Route::get('/history', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'history']);
     Route::get('/dashboard', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'dashboard']);
+    Route::match(['get', 'post'], '/queue', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'queue']);
+    Route::delete('/queue/missed/{ticket}', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'acknowledgeMissedTurn'])->whereNumber('ticket');
+    Route::delete('/queue/{ticket}', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'queue'])->whereNumber('ticket');
     Route::get('/sessions', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'index']);
     Route::post('/sessions', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'start'])->middleware('throttle:6,1');
+    Route::post('/rfid/sessions', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'startWithRfid'])->middleware('throttle:6,1');
     Route::get('/sessions/{id}', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'show'])->whereUuid('id');
     Route::get('/sessions/{id}/bill', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'bill'])->whereUuid('id')->middleware('throttle:30,1');
     Route::post('/sessions/{id}/bill/payment', [\App\Http\Controllers\Api\V1\RoamingSessionController::class, 'payDemoBill'])->whereUuid('id')->middleware('throttle:10,1');

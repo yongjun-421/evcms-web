@@ -44,6 +44,7 @@ class ScheduledReservations {
                 $existing = OcpiReservation::where('member_id',$member->id)->lockForUpdate()->findOrFail($existing->id);
                 abort_unless($existing->status === 'scheduled' && $existing->starts_at->gt(now()),409,'Only a future scheduled booking can be edited.');
             }
+            abort_if(app(ChargingQueue::class)->hasLine($row, $chosen['uid']), 409, 'Drivers are waiting for this bay. Choose another charger.');
             $overlap = OcpiReservation::where('location_id',$row->id)->where('evse_uid',$chosen['uid'])
                 ->unreleased()
                 ->when($existing,fn($q)=>$q->whereKeyNot($existing->id))->first();
@@ -83,7 +84,7 @@ class ScheduledReservations {
         foreach ($candidates as $candidate) {
             $uid = $candidate['evse']['uid'];
             $overlap = OcpiReservation::where('location_id',$row->id)->where('evse_uid',$uid)->unreleased()->exists();
-            if (!$overlap) return app(MobileCatalog::class)->connectorKey($row,$uid,$candidate['connector']['id']);
+            if (!$overlap && !app(ChargingQueue::class)->hasLine($row, $uid)) return app(MobileCatalog::class)->connectorKey($row,$uid,$candidate['connector']['id']);
         }
         abort(409,'No compatible unreserved charger is available. Choose another charger or wait for a reservation to be released.');
     }

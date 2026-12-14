@@ -14,11 +14,16 @@ class WatchDemoCharging extends Command
     public function handle(LocalDemoCharging $demo): int
     {
         if (!app()->environment(['local','testing']) || !config('ocpi.enabled')) return self::FAILURE;
+        $nextQueueCheck = 0;
         do {
             foreach (ChargingSession::with('charger')->where('status','active')
                 ->where('transaction_id','like','FYP-LOCAL-DEMO-%')->limit(100)->get() as $session) {
                 if (!$demo->supports($session->charger)) continue;
                 try { $demo->reading($session); } catch (\Throwable $e) { report($e); }
+            }
+            if (time() >= $nextQueueCheck) {
+                app(\App\Services\Ocpi\ChargingQueue::class)->reconcileWaitingBays();
+                $nextQueueCheck = time() + 4;
             }
             if ($this->option('once')) break;
             usleep(1000000);

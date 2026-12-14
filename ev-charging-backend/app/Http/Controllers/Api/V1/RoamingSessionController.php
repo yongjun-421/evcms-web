@@ -5,7 +5,27 @@ use App\Models\OcpiChargingSession;
 use App\Models\Member;
 use App\Services\Ocpi\ChargingFlow;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 class RoamingSessionController extends Controller {
+    public function queue(Request $request, \App\Services\Ocpi\ChargingQueue $queue, ChargingFlow $flow) {
+        abort_unless($request->user() instanceof Member, 403);
+        $flow->enabled();
+        if ($request->isMethod('post')) {
+            $data = $request->validate(['location_id' => 'required|uuid', 'connector_id' => 'required|string|size:64']);
+            return response()->json(['data' => $queue->join($request->user(), $data['location_id'], $data['connector_id'])]);
+        }
+        $leave = $request->isMethod('delete') ? (int) $request->route('ticket') : null;
+        $ticket = $queue->mine($request->user(), $leave);
+        $missed = DB::table('missed_charging_turns')->where('member_id', $request->user()->id)
+            ->orderBy('ticket_id')->first(['ticket_id', 'station', 'bay', 'passed_on']);
+        return response()->json(['data' => $ticket, 'missed' => $missed]);
+    }
+    public function acknowledgeMissedTurn(Request $request, int $ticket) {
+        abort_unless($request->user() instanceof Member, 403);
+        DB::table('missed_charging_turns')->where('member_id', $request->user()->id)
+            ->where('ticket_id', $ticket)->delete();
+        return response()->noContent();
+    }
     public function history(Request $r, ChargingFlow $flow) {
         abort_unless($r->user() instanceof Member, 403);
         $flow->enabled();
@@ -56,14 +76,28 @@ class RoamingSessionController extends Controller {
         $flow->enabled();
         return response()->json(['data' => OcpiChargingSession::where('member_id', $r->user()->id)->latest()->limit(30)->get()->map(fn ($s) => $flow->view($s))]);
     }
+    public function startWithRfid(Request $r, ChargingFlow $flow) {
+        $member = $r->user();
+        abort_unless($member instanceof Member, 403);
+        $flow->enabled();
+        $uid = $r->validate(['card_uid' => 'required|string|max:64'])['card_uid'];
+        // Synthetic cards belong to the signed-in demo member.
+        abort_if($uid === 'DEMO-BLOCKED-'.$member->id, 422, 'RFID declined: this demo card is disabled.');
+        abort_unless($uid === 'DEMO-ACTIVE-'.$member->id, 422, 'RFID declined: this card is not registered to your account.');
+        return $this->createSession($r, $flow, true);
+    }
     public function start(Request $r, ChargingFlow $flow) {
+        return $this->createSession($r, $flow, false);
+    }
+    private function createSession(Request $r, ChargingFlow $flow, bool $rfid) {
         abort_unless($r->user() instanceof Member, 403);
         $flow->enabled();
         $data = $r->validate(['location_id' => 'required|uuid', 'connector_id' => 'required|string|size:64',
             'vehicle_id' => 'required|integer|min:1', 'initial_soc' => 'sometimes|required|numeric|min:0|lt:100',
+            'queue_ticket_id' => 'sometimes|required|integer|min:1',
             'target_soc' => 'sometimes|required|numeric|gt:0|lte:100',
             ...\App\Services\ChargingProximity::rules()], ['vehicle_id.required' => 'Please select a vehicle before starting charging.']);
-        return response()->json(['data' => $flow->view($flow->start($r->user(), $data['location_id'], $data['connector_id'], (int) $data['vehicle_id'], $data['driver_location'], (float) ($data['initial_soc'] ?? 50), (float) ($data['target_soc'] ?? 100)))], 202);
+        return response()->json(['data' => $flow->view($flow->start($r->user(), $data['location_id'], $data['connector_id'], (int) $data['vehicle_id'], $data['driver_location'], (float) ($data['initial_soc'] ?? 50), (float) ($data['target_soc'] ?? 100), $rfid, isset($data['queue_ticket_id']) ? (int) $data['queue_ticket_id'] : null))], 202);
     }
     public function show(Request $r, string $id, ChargingFlow $flow) {
         abort_unless($r->user() instanceof Member, 403);
